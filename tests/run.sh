@@ -80,6 +80,14 @@ rewritten=$(SCRIPT_NAME=/shop/roxy.php php -r '$s = file_get_contents($argv[1]);
 want='{"imageUrl":"/shop/roxy.php?img=tarot/major/fool.jpg&lang=ru","docs":"https://roxyapi.com/docs","q":"https://roxyapi.com/img/a.jpg?x=1"}|{"imageUrl":"/shop/roxy.php?img=tarot/major/fool.jpg","docs":"https://roxyapi.com/docs","q":"https://roxyapi.com/img/a.jpg?x=1"}'
 [ "$rewritten" = "$want" ] && echo "ok   image links in a reading point at this file" || { echo "FAIL image links rewritten as: $rewritten"; fails=$((fails + 1)); }
 
+# Every outgoing request names this client by the same tag in X-SDK-Client and the User-Agent.
+printf '%s' '<?php echo $_SERVER["HTTP_X_SDK_CLIENT"] ?? "", "|", $_SERVER["HTTP_USER_AGENT"] ?? "";' > "$ROOT/echo.php"
+sent=$(php -r '$s = file_get_contents($argv[1]); eval(substr($s, strpos($s, "const ROXY_VERSION"), strpos($s, "const ROXY_HOST") - strpos($s, "const ROXY_VERSION")) . substr($s, strpos($s, "\nfunction refuse")));
+	echo http("GET", $argv[2])[1], "\n", http("GET", $argv[2], ["Accept: application/json"])[1];' roxy.php "$BASE/echo.php")
+tag="roxy-sdk-widgets-php/$(grep -oP "^const ROXY_VERSION = '\K[^']+" roxy.php)"
+want="$tag|$tag (+https://github.com/RoxyAPI/self-hosted-widgets-php)"
+[ "$sent" = "$want"$'\n'"$want" ] && echo "ok   every request carries the client tag" || { echo "FAIL client tag sent as: $sent"; fails=$((fails + 1)); }
+
 # A hostile tarball: only the plain .js and .json files under cdn/ and schemas/ may land.
 python3 - "$ROOT/hostile.tgz" <<'PY'
 import io, sys, tarfile

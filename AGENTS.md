@@ -32,6 +32,7 @@ Any tag from `https://roxyapi.com/widgets` works: replace `publishable-key` with
 - Extraction writes only regular `.js` and `.json` files under `cdn/` and `schemas/` whose every name part is letters, digits, `-` or `_` with one extension, so no link, hidden file or second extension (`x.php.js`) a server could run ever lands on the site.
 - Keep the generic guards: a fixed API host, a plain path with no traversal, an image name of plain segments ending `.jpg`, `.png` or `.webp`, GET or POST only, a body size cap, a same-site check on every relayed request, and redirects followed only on requests that carry no key.
 - The key is publishable, never secret: the API itself answers only what a publishable key may read for the allowed origins, so the relay needs no endpoint rules.
+- Every request carries `X-SDK-Client: roxy-sdk-widgets-php/{ROXY_VERSION}`, the User-Agent opening with the same tag. A change that ships bumps `ROXY_VERSION` (semver) and gets the matching `v{version}` tag and GitHub release.
 - PHP 7.4 through 8.4, curl with a PHP streams fallback, no Composer, no database.
 - Never commit a key. The config line ships empty.
 - Every change keeps `bash tests/run.sh` green; `LIVE=1 ROXY_TEST_KEY=pk_... bash tests/run.sh` adds the end to end checks.

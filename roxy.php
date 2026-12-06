@@ -9,6 +9,8 @@ $ROXY_KEY = ''; // Your publishable key from https://roxyapi.com/account?tab=key
 
 // Nothing to edit below this line.
 
+const ROXY_VERSION = '1.1.0';
+const ROXY_CLIENT = 'roxy-sdk-widgets-php/' . ROXY_VERSION;
 const ROXY_HOST = 'https://roxyapi.com';
 const ROXY_API = ROXY_HOST . '/api/v2';
 const ROXY_PACKAGE = 'https://registry.npmjs.org/@roxyapi/ui/latest';
@@ -118,7 +120,8 @@ function http($method, $url, array $headers = [], $body = null, $timeout = 30)
 {
 	// Redirects are followed only for requests that carry no key, so the key never reaches another host.
 	$follow = !$headers;
-	$headers[] = 'User-Agent: roxy-php';
+	$headers[] = 'User-Agent: ' . ROXY_CLIENT . ' (+https://github.com/RoxyAPI/self-hosted-widgets-php)';
+	$headers[] = 'X-SDK-Client: ' . ROXY_CLIENT;
 	if (function_exists('curl_init')) {
 		$ch = curl_init($url);
 		curl_setopt_array($ch, [
