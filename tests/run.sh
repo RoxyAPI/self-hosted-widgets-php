@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Run: bash tests/run.sh (offline). LIVE=1 ROXY_TEST_KEY=pk_... bash tests/run.sh adds the end to end checks.
-# Does: serves roxy.php with the PHP built-in server and asserts every refusal, the relay, that no key is ever echoed, and that a hostile tarball lands only plain widget files (python3 builds it).
+# Does: serves roxy.php with the PHP built-in server and asserts every refusal, the relay, the image relay, that no key is ever echoed, and that a hostile tarball lands only plain widget files (python3 builds it).
 # Writes: a temporary docroot, removed on exit.
 set -u
 cd "$(dirname "$0")/.."
@@ -68,6 +68,18 @@ expect "no key yet answers 503" 503 -X POST -H "$SO" -d "$OK" "$BASE/nokey.php"
 expect "same-origin by Origin passes the guard" 503 -X POST -H "Origin: http://127.0.0.1:$PORT" -d "$OK" "$BASE/nokey.php"
 expect "same-origin by Referer passes the guard" 503 -H "Referer: http://127.0.0.1:$PORT/page" "$BASE/nokey.php?q=Paris"
 
+expect "image outside the image folder refused" 400 -H "$SO" "$U?img=../api/v2/usage.jpg"
+expect "image with a second extension refused" 400 -H "$SO" "$U?img=tarot/x.php.jpg"
+expect "image of another type refused" 400 -H "$SO" "$U?img=tarot/major/fool.svg"
+expect "image for another site refused" 403 -H 'Referer: https://elsewhere.example/' "$U?img=tarot/major/fool.jpg"
+
+# Image links in a reading point at this file, carrying the reading language; any other link is left alone.
+rewritten=$(SCRIPT_NAME=/shop/roxy.php php -r '$s = file_get_contents($argv[1]); $_SERVER["SCRIPT_NAME"] = getenv("SCRIPT_NAME"); eval(substr($s, strpos($s, "\nfunction refuse")) . " const ROXY_HOST = \"https://roxyapi.com\";");
+	echo local_images($argv[2], ["lang" => "ru"]), "|", local_images($argv[2], []);' roxy.php \
+	'{"imageUrl":"https://roxyapi.com/img/tarot/major/fool.jpg","docs":"https://roxyapi.com/docs","q":"https://roxyapi.com/img/a.jpg?x=1"}')
+want='{"imageUrl":"/shop/roxy.php?img=tarot/major/fool.jpg&lang=ru","docs":"https://roxyapi.com/docs","q":"https://roxyapi.com/img/a.jpg?x=1"}|{"imageUrl":"/shop/roxy.php?img=tarot/major/fool.jpg","docs":"https://roxyapi.com/docs","q":"https://roxyapi.com/img/a.jpg?x=1"}'
+[ "$rewritten" = "$want" ] && echo "ok   image links in a reading point at this file" || { echo "FAIL image links rewritten as: $rewritten"; fails=$((fails + 1)); }
+
 # A hostile tarball: only the plain .js and .json files under cdn/ and schemas/ may land.
 python3 - "$ROOT/hostile.tgz" <<'PY'
 import io, sys, tarfile
@@ -120,6 +132,15 @@ if [ "${LIVE:-}" = 1 ]; then
 	fi
 	expect "natal chart relayed in Russian" 200 -X POST -H "$SO" -d '{"path":"/astrology/natal-chart","method":"POST","query":{"lang":"ru"},"body":{"date":"1990-07-15","time":"14:30:00","latitude":52.52,"longitude":13.405,"timezone":"Europe/Berlin"}}' "$L"
 	grep -q 'Солнце' <<< "$LAST" || { echo "FAIL natal chart is not in Russian"; fails=$((fails + 1)); }
+	expect "tarot spread relayed with local card images" 200 -X POST -H "$SO" -d '{"path":"/tarot/spreads/three-card","method":"POST","query":{"lang":"ru"},"body":{"seed":"relay-test"}}' "$L"
+	card=$(grep -o '"/live.php?img=[^"]*"' <<< "$LAST" | head -1 | tr -d '"')
+	grep -q 'https://roxyapi.com/img/' <<< "$LAST" && { echo "FAIL tarot spread still links roxyapi.com images"; fails=$((fails + 1)); }
+	[ -n "$card" ] && grep -q '&lang=ru$' <<< "$card" || { echo "FAIL card image link missing or without the reading language: $card"; fails=$((fails + 1)); }
+	type=$(curl -s -o "$ROOT/card" -w '%{http_code} %{content_type}' -H "$SO" "$BASE$card")
+	[ "$type" = "200 image/jpeg" ] && [ "$(head -c 3 "$ROOT/card" | od -An -tx1 | tr -d ' ')" = ffd8ff ] && echo "ok   card image served from this site" || { echo "FAIL card image answered $type"; fails=$((fails + 1)); }
+	expect "branded report relayed" 200 -X POST -H "$SO" -d '{"path":"/reports/tarot","method":"POST","query":{"lang":"ru"},"body":{"seed":"relay-test","format":"pdf"}}' "$L"
+	grep -q '"pdf":"JVBER' <<< "$LAST" || { echo "FAIL report arrived without its PDF"; fails=$((fails + 1)); }
+	expect "missing image is not found" 404 -H "$SO" "$L?img=tarot/major/no-such-card.jpg"
 	expect "API errors pass through" 400 -X POST -H "$SO" -d '{"path":"/astrology/natal-chart","method":"POST","body":{}}' "$L"
 fi
 

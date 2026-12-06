@@ -9,7 +9,8 @@ $ROXY_KEY = ''; // Your publishable key from https://roxyapi.com/account?tab=key
 
 // Nothing to edit below this line.
 
-const ROXY_API = 'https://roxyapi.com/api/v2';
+const ROXY_HOST = 'https://roxyapi.com';
+const ROXY_API = ROXY_HOST . '/api/v2';
 const ROXY_PACKAGE = 'https://registry.npmjs.org/@roxyapi/ui/latest';
 const ROXY_RELEASE = 'https://github.com/RoxyAPI/ui/releases/download/v%1$s/roxyapi-ui-%1$s.tgz';
 const ROXY_REFRESH = 21600; // Seconds between checks for a new widget release.
@@ -33,6 +34,9 @@ if (isset($_GET['check'])) {
 	$query = is_array($req['query'] ?? null) ? array_filter($req['query'], 'is_scalar') : [];
 	$body = $method === 'POST' ? json_encode($req['body'] ?? new stdClass()) : null;
 	relay($ROXY_KEY, $method, $req['path'], $query, $body, $dir);
+} elseif (isset($_GET['img'])) {
+	guard_same_site();
+	relay_image((string) $_GET['img'], array_filter($_GET, 'is_scalar'));
 } elseif (isset($_GET['q'])) {
 	guard_same_site();
 	relay($ROXY_KEY, 'GET', '/location/search', array_filter($_GET, 'is_scalar'), null, $dir);
@@ -74,9 +78,33 @@ function relay($key, $method, $path, array $query, $body, $dir)
 	http_response_code($res[0]);
 	header('Content-Type: application/json; charset=utf-8');
 	header('Cache-Control: no-store');
-	echo $res[1];
+	echo local_images($res[1], $query);
 	if (function_exists('fastcgi_finish_request')) fastcgi_finish_request();
 	sync_widgets($dir, false);
+}
+
+/** Image links in a reading point at this file, so visitors load card and crystal images from the site too; the reading language rides along for localized cards. */
+function local_images($json, array $query)
+{
+	$lang = isset($query['lang']) ? '&lang=' . rawurlencode($query['lang']) : '';
+	$self = ($_SERVER['SCRIPT_NAME'] ?? '/roxy.php') . '?img=';
+	return preg_replace_callback('#"' . preg_quote(ROXY_HOST, '#') . '/img/([^"?\\\\]+)"#', function ($m) use ($self, $lang) {
+		return json_encode($self . $m[1] . $lang, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+	}, $json);
+}
+
+/** One image under roxyapi.com/img, with the options the image route takes; no key is sent, and only plain image names are asked for. */
+function relay_image($file, array $query)
+{
+	if (!preg_match('#^[a-z0-9_-]+(/[a-z0-9_-]+)*\.(jpg|png|webp)$#', $file, $m)) refuse(400, 'Bad image');
+	unset($query['img']);
+	$res = http('GET', ROXY_HOST . "/img/$file" . ($query ? '?' . http_build_query($query) : ''), [], null, 20);
+	if ($res === null) refuse(502, 'The image could not be reached, try again in a minute');
+	if ($res[0] !== 200) refuse(404, 'Not found');
+	header('Content-Type: image/' . ($m[2] === 'jpg' ? 'jpeg' : $m[2]));
+	// An image at one address never changes, so browsers and any CDN in front of the site keep it.
+	header('Cache-Control: public, max-age=2592000');
+	echo $res[1];
 }
 
 /** A publishable key answers for the site in its allowed origins, so the request names this site. */

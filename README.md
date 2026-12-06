@@ -1,6 +1,6 @@
 # Self-Hosted Widgets for PHP
 
-Serve RoxyAPI widgets entirely from your own domain with one PHP file: the widget, the city search and every reading load from your site, so visitors never wait on another host.
+Serve RoxyAPI widgets entirely from your own domain with one PHP file: the widget, the city search, every reading and its card images load from your site, so visitors never wait on another host.
 
 [Русская версия](https://github.com/RoxyAPI/self-hosted-widgets-php/blob/main/README.ru.md)
 
@@ -75,6 +75,19 @@ New widgets and new readings need no change to `roxy.php`.
 ## Which languages are there?
 
 Widgets follow the language of the page. The second script line loads the Russian labels; swap `ru` for `de`, `es`, `fr`, `hi`, `pt` or `tr`, or leave the line out for English. To fix the language whatever the page says, add `lang="ru"` to the widget tag.
+
+## What does roxy.php serve?
+
+Everything a widget loads, from your own domain:
+
+| What | Served at | How |
+|---|---|---|
+| Widget files and form schemas | `/roxy/cdn/` and `/roxy/schemas/` | Static files your server sends from the `roxy` folder |
+| Readings and the city search | `POST /roxy.php` | Relayed to the RoxyAPI endpoint the widget names, answer returned as is |
+| Tarot card and crystal images | `/roxy.php?img=tarot/major/fool.jpg&lang=ru` | Every image link in a reading points here, in the reading language, so the cards match the page. Browsers keep each image for 30 days |
+| Branded PDF and HTML reports | `POST /roxy.php` | The report arrives inside the reading with its images built in, so it needs nothing extra |
+
+New endpoints, new images and new report templates work with no change to `roxy.php` and no separate image relay.
 
 ## Troubleshooting
 
